@@ -1,6 +1,6 @@
 /**
  * ─────────────────────────────────────────────────────────────────────────────
- *  ADMIN PIN — convenience lock only.
+ *  ADMIN / STAFF PIN — convenience lock only.
  *
  *  Change the PIN below to anything you like, save, and redeploy.
  *
@@ -10,7 +10,4 @@
  *      use for anything else (bank, phone, email).
  * ─────────────────────────────────────────────────────────────────────────────
  */
-export const ADMIN_PIN = '2468';
-
-export const SALON_NAME = 'O For Haircut';
-export const SALON_TAGLINE = 'Barber Studio';
+export const ADMIN_PIN = '1234';

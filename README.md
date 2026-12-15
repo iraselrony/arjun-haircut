@@ -1,8 +1,11 @@
-# O For Haircut — Live Queue (ARJUN Haircut)
+# ARJUN HAIRCUT — Live Queue (অর্জুন হেয়ারকাট)
 
 Mobile-first salon queue app. Customers scan a QR code, see the live queue, and book a queue
 number with just a name + mobile number. No accounts, no app, no login.
 
+- **Language:** Bangla is the default; an **EN / বাংলা** switcher sits in the top-right corner (choice is remembered per device)
+- **Brand:** `ARJUN HAIRCUT` in English, `অর্জুন হেয়ারকাট` in Bangla; numerals follow the language (০১, ০২ … in Bangla, 01, 02 … in English) with tabular sans digits so `1` never looks like `I`
+- **Quick actions:** every active queue card shows **Mark Completed** and **Cancelled**; both ask for the 4-digit staff PIN (default `1234`)
 - **Frontend:** React + TypeScript + Tailwind CSS (Vite) — `src/`
 - **API:** one serverless function — `api/q.ts` (Vercel Node runtime)
 - **Database:** Postgres (Neon) — tables prefixed `salon_` — schema in `scripts/schema.sql`
@@ -34,12 +37,15 @@ number with just a name + mobile number. No accounts, no app, no login.
 
 ## Setup guide
 
-### 1. Change the admin PIN
+### 1. Change the admin / staff PIN
 Open `src/config.ts` and edit:
 
 ```ts
-export const ADMIN_PIN = '2468';
+export const ADMIN_PIN = '1234';
 ```
+
+The same PIN unlocks the admin dashboard and confirms the public queue's **Mark Completed /
+Cancelled** quick actions.
 
 Commit → push to `main` → Vercel redeploys automatically. The PIN is checked on the page (frontend
 only) and the admin session stays unlocked until the tab is closed or **Logout** is pressed.

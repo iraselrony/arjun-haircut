@@ -2,7 +2,8 @@ import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { api, ApiError } from '../lib/api';
 import type { Booking } from '../lib/types';
-import { fmtTime, fmtWait, pad2 } from '../lib/format';
+import { fmtQueue, fmtTime, fmtWait } from '../lib/format';
+import { useI18n } from '../lib/i18n';
 import { statusMeta } from '../lib/status';
 
 /* ------------------------------------------------------------------ */
@@ -10,24 +11,27 @@ import { statusMeta } from '../lib/status';
 /* ------------------------------------------------------------------ */
 
 export function BookingResult({ booking, compact = false }: { booking: Booking; compact?: boolean }) {
+  const { t, lang } = useI18n();
   const meta = statusMeta[booking.status];
   return (
     <div className="card overflow-hidden">
       <div className="border-b border-charcoal-700 bg-charcoal-900/60 px-5 py-6 text-center">
-        <p className="label">Your Queue</p>
-        <p className="font-display text-7xl leading-none text-brass-400">#{pad2(booking.queue_number)}</p>
+        <p className="label">{t('yourQueue')}</p>
+        <p className="num mt-1 text-6xl font-semibold leading-none text-brass-400">
+          #{fmtQueue(booking.queue_number, lang)}
+        </p>
         <p className="mt-3 font-display text-2xl text-cream-100">{booking.display_name}</p>
-        <span className={`pill mt-3 ${meta.pill}`}>{meta.label}</span>
+        <span className={`pill mt-3 ${meta.pill}`}>{t(meta.labelKey)}</span>
       </div>
       <dl className="grid grid-cols-2 gap-px bg-charcoal-700/60">
-        <Cell label="Barber" value={booking.barber_name} />
-        {!compact && <Cell label="People ahead" value={String(booking.people_ahead)} />}
-        {!compact && <Cell label="Estimated wait" value={fmtWait(booking.wait_minutes)} />}
+        <Cell label={t('barberLabel')} value={booking.barber_name} />
+        {!compact && <Cell label={t('peopleAhead')} value={String(booking.people_ahead).replace(/\d/g, (d) => (lang === 'bn' ? '০১২৩৪৫৬৭৮৯'[Number(d)] : d))} />}
+        {!compact && <Cell label={t('estWait')} value={fmtWait(booking.wait_minutes, lang)} />}
         <Cell
-          label={booking.status === 'in_service' ? 'In service since' : 'Estimated start'}
-          value={fmtTime(booking.estimated_start_time)}
+          label={booking.status === 'in_service' ? t('inServiceSince') : t('estStart')}
+          value={fmtTime(booking.estimated_start_time, lang)}
         />
-        {compact && <Cell label="Queue number" value={`#${pad2(booking.queue_number)}`} />}
+        {compact && <Cell label={t('queueNumberLabel')} value={`#${fmtQueue(booking.queue_number, lang)}`} />}
       </dl>
     </div>
   );
@@ -37,7 +41,7 @@ function Cell({ label, value }: { label: string; value: string }) {
   return (
     <div className="bg-charcoal-850 px-4 py-3.5">
       <dt className="label">{label}</dt>
-      <dd className="mt-1 text-base font-medium text-cream-100">{value}</dd>
+      <dd className="num mt-1 text-base font-medium text-cream-100">{value}</dd>
     </div>
   );
 }
@@ -55,6 +59,7 @@ export function BookingFlow({
   onClose: () => void;
   onBooked: (b: Booking) => void;
 }) {
+  const { t } = useI18n();
   const [step, setStep] = useState<Step>('form');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -68,7 +73,7 @@ export function BookingFlow({
   function goConfirm(e: FormEvent) {
     e.preventDefault();
     if (!formValid) {
-      setError('Please enter your name and a valid mobile number.');
+      setError(name.trim().length < 2 ? t('errName') : t('errPhone'));
       return;
     }
     setError(null);
@@ -85,7 +90,7 @@ export function BookingFlow({
       setStep('success');
       onBooked(res.booking);
     } catch (err) {
-      const msg = err instanceof ApiError ? err.message : 'Could not complete booking. Please try again.';
+      const msg = err instanceof ApiError ? err.message : t('errBookFailed');
       setError(msg);
       setStep('form');
     } finally {
@@ -97,13 +102,13 @@ export function BookingFlow({
     <Overlay onClose={onClose}>
       {step === 'form' && (
         <form onSubmit={goConfirm} className="space-y-5">
-          <ModalHeading title="Book Your Queue" sub="No account. No app. Just your name and number." />
+          <ModalHeading title={t('bookTitle')} sub={t('bookSub')} />
           <div className="space-y-3">
             <div>
-              <label className="label mb-1.5 block">Your name</label>
+              <label className="label mb-1.5 block">{t('yourName')}</label>
               <input
                 className="input"
-                placeholder="e.g. Rakib Hasan"
+                placeholder={t('namePlaceholder')}
                 value={name}
                 autoFocus
                 maxLength={60}
@@ -111,10 +116,10 @@ export function BookingFlow({
               />
             </div>
             <div>
-              <label className="label mb-1.5 block">Mobile number</label>
+              <label className="label mb-1.5 block">{t('mobileNumber')}</label>
               <input
                 className="input"
-                placeholder="01XXXXXXXXX"
+                placeholder={t('phonePlaceholder')}
                 type="tel"
                 inputMode="numeric"
                 autoComplete="tel"
@@ -122,36 +127,31 @@ export function BookingFlow({
                 maxLength={15}
                 onChange={(e) => setPhone(e.target.value)}
               />
-              <p className="mt-1.5 text-[11px] text-cream-500">
-                Used only to find your booking. Never shown publicly.
-              </p>
+              <p className="mt-1.5 text-[11px] text-cream-500">{t('phoneHint')}</p>
             </div>
           </div>
           {error && <p className="rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</p>}
           <button type="submit" className="btn-primary">
-            Continue
+            {t('continueBtn')}
           </button>
         </form>
       )}
 
       {step === 'confirm' && (
         <div className="space-y-5">
-          <ModalHeading title="Confirm Booking" sub="Please check your details before we reserve your spot." />
+          <ModalHeading title={t('confirmTitle')} sub={t('confirmSub')} />
           <div className="card divide-y divide-charcoal-700/70 overflow-hidden">
-            <Row label="Name" value={name.trim()} />
-            <Row label="Mobile" value={digits} />
-            <Row label="Haircut" value="Today's queue" />
+            <Row label={t('nameLabel')} value={name.trim()} />
+            <Row label={t('mobileLabel')} value={digits} />
+            <Row label={t('haircutLabel')} value={t('haircutToday')} />
           </div>
-          <p className="text-sm text-cream-400">
-            Your queue number will be assigned the moment you confirm. Please arrive on time — if you miss your turn
-            the barber may skip you.
-          </p>
+          <p className="text-sm text-cream-400">{t('confirmNote')}</p>
           {error && <p className="rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</p>}
           <button onClick={submit} disabled={busy} className="btn-primary">
-            {busy ? 'Confirming…' : 'Confirm Booking'}
+            {busy ? t('confirming') : t('confirmBooking')}
           </button>
           <button onClick={() => setStep('form')} disabled={busy} className="btn-ghost w-full">
-            Edit details
+            {t('editDetails')}
           </button>
         </div>
       )}
@@ -164,11 +164,11 @@ export function BookingFlow({
                 <path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </div>
-            <h2 className="font-display text-3xl text-cream-50">Your Queue Is Confirmed!</h2>
+            <h2 className="font-display text-3xl leading-tight text-cream-50">{t('confirmedTitle')}</h2>
           </div>
           <BookingResult booking={booking} />
           <button onClick={onClose} className="btn-primary">
-            Back to Live Queue
+            {t('backToLiveQueue')}
           </button>
         </div>
       )}
@@ -181,6 +181,7 @@ export function BookingFlow({
 /* ------------------------------------------------------------------ */
 
 export function LookupModal({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -191,7 +192,7 @@ export function LookupModal({ onClose }: { onClose: () => void }) {
     if (busy) return;
     const digits = phone.replace(/\D/g, '');
     if (digits.length < 10) {
-      setError('Please enter a valid mobile number.');
+      setError(t('errPhone'));
       return;
     }
     setBusy(true);
@@ -200,7 +201,7 @@ export function LookupModal({ onClose }: { onClose: () => void }) {
       const res = await api.lookup(digits);
       setBooking(res.booking);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Lookup failed. Please try again.');
+      setError(err instanceof ApiError ? err.message : t('errGeneric'));
       setBooking(null);
     } finally {
       setBusy(false);
@@ -209,12 +210,12 @@ export function LookupModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Overlay onClose={onClose}>
-      <ModalHeading title="My Booking" sub="Enter the mobile number you booked with." />
+      <ModalHeading title={t('myBooking')} sub={t('myBookingSub')} />
       {!booking ? (
         <form onSubmit={submit} className="mt-5 space-y-4">
           <input
-            className="input"
-            placeholder="01XXXXXXXXX"
+            className="input num"
+            placeholder={t('phonePlaceholder')}
             type="tel"
             inputMode="numeric"
             autoFocus
@@ -224,17 +225,17 @@ export function LookupModal({ onClose }: { onClose: () => void }) {
           />
           {error && <p className="rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</p>}
           <button type="submit" className="btn-primary" disabled={busy}>
-            {busy ? 'Checking…' : 'Check My Queue'}
+            {busy ? t('checking') : t('checkMyQueue')}
           </button>
         </form>
       ) : (
         <div className="mt-5 space-y-4">
           <BookingResult booking={booking} />
           <button onClick={onClose} className="btn-primary">
-            Back to Live Queue
+            {t('backToLiveQueue')}
           </button>
           <button onClick={() => setBooking(null)} className="btn-ghost w-full">
-            Check another number
+            {t('checkAnother')}
           </button>
         </div>
       )}
@@ -284,7 +285,7 @@ function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-center justify-between px-4 py-3.5">
       <span className="label">{label}</span>
-      <span className="text-base font-medium text-cream-100">{value}</span>
+      <span className="num text-base font-medium text-cream-100">{value}</span>
     </div>
   );
 }

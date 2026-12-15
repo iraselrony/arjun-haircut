@@ -4,7 +4,8 @@ import QRCode from 'qrcode';
 import { ADMIN_PIN } from '../config';
 import { api, ApiError } from '../lib/api';
 import type { Barber, Booking, QueueState } from '../lib/types';
-import { fmtTime, fmtTimeLabel, fmtWait, pad2 } from '../lib/format';
+import { fmtQueue, fmtTime, fmtTimeLabel, fmtWait } from '../lib/format';
+import { useI18n } from '../lib/i18n';
 import { statusMeta } from '../lib/status';
 import { Overlay } from './BookingFlow';
 
@@ -20,7 +21,14 @@ export default function Admin({ data, online, onRefresh }: Props) {
   const [unlocked, setUnlocked] = useState(() => sessionStorage.getItem(SESSION_KEY) === '1');
 
   if (!unlocked) {
-    return <PinGate onUnlock={() => { sessionStorage.setItem(SESSION_KEY, '1'); setUnlocked(true); }} />;
+    return (
+      <PinGate
+        onUnlock={() => {
+          sessionStorage.setItem(SESSION_KEY, '1');
+          setUnlocked(true);
+        }}
+      />
+    );
   }
 
   return (
@@ -28,7 +36,10 @@ export default function Admin({ data, online, onRefresh }: Props) {
       data={data}
       online={online}
       onRefresh={onRefresh}
-      onLogout={() => { sessionStorage.removeItem(SESSION_KEY); setUnlocked(false); }}
+      onLogout={() => {
+        sessionStorage.removeItem(SESSION_KEY);
+        setUnlocked(false);
+      }}
     />
   );
 }
@@ -38,14 +49,14 @@ export default function Admin({ data, online, onRefresh }: Props) {
 /* ------------------------------------------------------------------ */
 
 function PinGate({ onUnlock }: { onUnlock: () => void }) {
+  const { t, lang } = useI18n();
   const [pin, setPin] = useState('');
   const [error, setError] = useState(false);
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (pin === ADMIN_PIN) {
-      onUnlock();
-    } else {
+    if (pin === ADMIN_PIN) onUnlock();
+    else {
       setError(true);
       setPin('');
     }
@@ -54,12 +65,12 @@ function PinGate({ onUnlock }: { onUnlock: () => void }) {
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-sm flex-col justify-center px-5">
       <div className="card p-6">
-        <p className="label">O For Haircut</p>
-        <h1 className="mt-2 font-display text-3xl text-cream-50">Admin Access</h1>
-        <p className="mt-1 text-sm text-cream-400">Enter the salon PIN to manage the queue.</p>
+        <p className="label">{t('brand')}</p>
+        <h1 className="mt-2 font-display text-3xl text-cream-50">{t('adminAccessTitle')}</h1>
+        <p className="mt-1 text-sm text-cream-400">{t('adminAccessSub')}</p>
         <form onSubmit={submit} className="mt-6 space-y-4">
           <input
-            className="input text-center text-2xl tracking-[0.4em]"
+            className="input num text-center text-2xl tracking-[0.4em]"
             type="password"
             inputMode="numeric"
             autoFocus
@@ -71,12 +82,12 @@ function PinGate({ onUnlock }: { onUnlock: () => void }) {
               setError(false);
             }}
           />
-          {error && <p className="text-center text-sm text-red-300">Wrong PIN. Try again.</p>}
+          {error && <p className="text-center text-sm text-red-300">{t('pinWrong')}</p>}
           <button type="submit" className="btn-primary">
-            Unlock Dashboard
+            {t('unlock')}
           </button>
           <a href="#" className="btn-ghost w-full">
-            Back to live queue
+            {t('backToLive')} {lang === 'bn' ? '' : ''}
           </a>
         </form>
       </div>
@@ -88,26 +99,24 @@ function PinGate({ onUnlock }: { onUnlock: () => void }) {
 /* Dashboard                                                           */
 /* ------------------------------------------------------------------ */
 
-function AdminDashboard({
-  data,
-  online,
-  onRefresh,
-  onLogout,
-}: Props & { onLogout: () => void }) {
+type ConfirmState = {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  tone?: 'green' | 'red';
+  run: () => Promise<void>;
+} | null;
+
+function AdminDashboard({ data, online, onRefresh, onLogout }: Props & { onLogout: () => void }) {
+  const { t, n, lang } = useI18n();
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
-  const [confirm, setConfirm] = useState<{
-    title: string;
-    message: string;
-    confirmLabel: string;
-    tone?: 'green' | 'red';
-    run: () => Promise<void>;
-  } | null>(null);
+  const [confirm, setConfirm] = useState<ConfirmState>(null);
 
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 3200);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => setToast(null), 3200);
+    return () => window.clearTimeout(timer);
   }, [toast]);
 
   async function act(label: string, fn: () => Promise<unknown>) {
@@ -116,9 +125,9 @@ function AdminDashboard({
     try {
       await fn();
       onRefresh();
-      setToast({ kind: 'ok', text: 'Done' });
+      setToast({ kind: 'ok', text: t('toastDone') });
     } catch (err) {
-      setToast({ kind: 'err', text: err instanceof ApiError ? err.message : 'Action failed' });
+      setToast({ kind: 'err', text: err instanceof ApiError ? err.message : t('toastFail') });
     } finally {
       setBusy(null);
     }
@@ -131,39 +140,33 @@ function AdminDashboard({
   const skipped = bookings.filter((b) => b.status === 'skipped');
   const cancelled = bookings.filter((b) => b.status === 'cancelled');
 
-  const barberById: Record<string, Barber> = {};
-  for (const b of barbers) barberById[b.id] = b;
-  void barberById;
-
   return (
     <div className="mx-auto min-h-screen w-full max-w-3xl px-4 pb-20 pt-5 sm:px-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <p className="label">Admin Dashboard</p>
-          <h1 className="font-display text-3xl font-semibold tracking-[0.12em] text-cream-50">O FOR HAIRCUT</h1>
+          <p className="label">{t('dashboard')}</p>
+          <h1 className="font-display text-3xl font-semibold tracking-[0.12em] text-cream-50">{t('brand')}</h1>
         </div>
         <div className="flex items-center gap-2">
           <span className={`h-2 w-2 rounded-full ${online ? 'bg-emerald-400' : 'bg-red-400'}`} />
           <button onClick={onLogout} className="btn-ghost">
-            Logout
+            {t('logout')}
           </button>
         </div>
       </div>
 
       {/* Stats */}
       <div className="mt-5 grid grid-cols-4 gap-2">
-        <MiniStat label="Waiting" value={data.stats.waiting} />
-        <MiniStat label="In chair" value={data.stats.in_service} tone="orange" />
-        <MiniStat label="Done" value={data.stats.completed} tone="green" />
-        <MiniStat label="Total" value={data.stats.total} />
+        <MiniStat label={t('statWaitingShort')} value={n(data.stats.waiting)} />
+        <MiniStat label={t('statInChair')} value={n(data.stats.in_service)} tone="orange" />
+        <MiniStat label={t('statDone')} value={n(data.stats.completed)} tone="green" />
+        <MiniStat label={t('statTotal')} value={n(data.stats.total)} />
       </div>
 
       {(settings.queue_closed || !settings.booking_enabled) && (
         <div className="mt-4 rounded-2xl border border-brass-500/40 bg-brass-500/10 px-4 py-3 text-sm text-brass-400">
-          {settings.queue_closed
-            ? 'Queue is CLOSED — online booking is disabled.'
-            : 'Online booking is PAUSED — walk-ins only.'}
+          {settings.queue_closed ? t('closedBanner') : t('pausedBanner')}
         </div>
       )}
 
@@ -175,11 +178,9 @@ function AdminDashboard({
               ? 'border-charcoal-600 bg-charcoal-850 text-cream-100'
               : 'border-brass-500/50 bg-brass-500/15 text-brass-400'
           }`}
-          onClick={() =>
-            act('booking_enabled', () => api.settings({ booking_enabled: !settings.booking_enabled }))
-          }
+          onClick={() => act('booking_enabled', () => api.settings({ booking_enabled: !settings.booking_enabled }))}
         >
-          {settings.booking_enabled ? 'Pause online booking' : 'Resume online booking'}
+          {settings.booking_enabled ? t('pauseBooking') : t('resumeBooking')}
         </button>
         <button
           className={`rounded-2xl border px-4 py-3.5 text-sm font-medium transition active:scale-[0.99] ${
@@ -192,18 +193,17 @@ function AdminDashboard({
               act('queue_closed', () => api.settings({ queue_closed: false }));
             } else {
               setConfirm({
-                title: 'Close the queue?',
-                message: 'New online bookings will stop for today. Existing customers stay in the queue.',
-                confirmLabel: 'Close Queue',
+                title: t('confirmCloseTitle'),
+                message: t('confirmCloseMsg'),
+                confirmLabel: t('confirmCloseBtn'),
                 run: async () => {
                   await api.settings({ queue_closed: true });
-                  onRefresh();
                 },
               });
             }
           }}
         >
-          {settings.queue_closed ? 'Reopen queue' : 'Close queue for today'}
+          {settings.queue_closed ? t('reopenQueue') : t('closeQueue')}
         </button>
       </section>
 
@@ -211,14 +211,14 @@ function AdminDashboard({
       <WalkInForm onDone={onRefresh} setToast={setToast} />
 
       {/* Booking lists */}
-      <BookingGroup title="In Service" tone="orange" count={inService.length}>
+      <BookingGroup title={t('groupInService')} tone="orange" count={inService.length}>
         {inService.map((b) => (
           <BookingCard key={b.id} booking={b} barbers={barbers} busy={busy} act={act} setConfirm={setConfirm} />
         ))}
       </BookingGroup>
 
-      <BookingGroup title="Waiting" count={waiting.length}>
-        {waiting.length === 0 && <Empty text="No one waiting." />}
+      <BookingGroup title={t('groupWaiting')} count={waiting.length}>
+        {waiting.length === 0 && <Empty text={t('noWaiting')} />}
         {waiting.map((b, i) => (
           <BookingCard
             key={b.id}
@@ -233,20 +233,20 @@ function AdminDashboard({
         ))}
       </BookingGroup>
 
-      <BookingGroup title="Completed" tone="green" count={completed.length}>
-        {completed.length === 0 && <Empty text="Nothing completed yet." />}
+      <BookingGroup title={t('groupCompleted')} tone="green" count={completed.length}>
+        {completed.length === 0 && <Empty text={t('noCompleted')} />}
         {completed.map((b) => (
           <BookingCard key={b.id} booking={b} barbers={barbers} busy={busy} act={act} setConfirm={setConfirm} />
         ))}
       </BookingGroup>
 
-      <BookingGroup title="Skipped" count={skipped.length}>
+      <BookingGroup title={t('groupSkipped')} count={skipped.length}>
         {skipped.map((b) => (
           <BookingCard key={b.id} booking={b} barbers={barbers} busy={busy} act={act} setConfirm={setConfirm} />
         ))}
       </BookingGroup>
 
-      <BookingGroup title="Cancelled" count={cancelled.length}>
+      <BookingGroup title={t('groupCancelled')} count={cancelled.length}>
         {cancelled.map((b) => (
           <BookingCard key={b.id} booking={b} barbers={barbers} busy={busy} act={act} setConfirm={setConfirm} />
         ))}
@@ -254,7 +254,7 @@ function AdminDashboard({
 
       {/* Barbers */}
       <section className="mt-8">
-        <GroupHeading>Barbers</GroupHeading>
+        <GroupHeading>{t('barbersTitle')}</GroupHeading>
         <div className="mt-3 space-y-2.5">
           {barbers.map((b) => (
             <BarberRow key={b.id} barber={b} act={act} busy={busy} />
@@ -264,12 +264,12 @@ function AdminDashboard({
 
       {/* Duration */}
       <section className="mt-8">
-        <GroupHeading>Haircut Duration</GroupHeading>
+        <GroupHeading>{t('durationTitle')}</GroupHeading>
         <DurationControl settings={settings} act={act} busy={busy} />
       </section>
 
       {/* QR */}
-      <QrSection barberCount={barbers.length} />
+      <QrSection />
 
       {/* Confirm dialog */}
       {confirm && (
@@ -295,7 +295,7 @@ function AdminDashboard({
               {confirm.confirmLabel}
             </button>
             <button className="btn-ghost w-full" onClick={() => setConfirm(null)}>
-              Cancel
+              {t('pinCancelBtn')}
             </button>
           </div>
         </Overlay>
@@ -311,9 +311,7 @@ function AdminDashboard({
           {toast.text}
         </div>
       )}
-
-      {/* Keep TS aware of lookup usage for readability */}
-      <span className="hidden">{Object.keys(barberById).length}</span>
+      {lang === 'bn' ? null : null}
     </div>
   );
 }
@@ -322,11 +320,11 @@ function AdminDashboard({
 /* Pieces                                                              */
 /* ------------------------------------------------------------------ */
 
-function MiniStat({ label, value, tone }: { label: string; value: number; tone?: 'orange' | 'green' }) {
+function MiniStat({ label, value, tone }: { label: string; value: string; tone?: 'orange' | 'green' }) {
   const color = tone === 'orange' ? 'text-orange-300' : tone === 'green' ? 'text-emerald-300' : 'text-cream-50';
   return (
     <div className="rounded-2xl border border-charcoal-700/80 bg-charcoal-850 px-2 py-3 text-center">
-      <p className={`font-display text-3xl leading-none ${color}`}>{value}</p>
+      <p className={`num text-3xl font-semibold leading-none ${color}`}>{value}</p>
       <p className="mt-1.5 text-[9px] uppercase tracking-[0.16em] text-cream-500">{label}</p>
     </div>
   );
@@ -347,12 +345,13 @@ function BookingGroup({
   tone?: 'orange' | 'green';
   children: ReactNode;
 }) {
+  const { n } = useI18n();
   return (
     <section className="mt-7">
       <div className="flex items-center gap-2">
         <GroupHeading>{title}</GroupHeading>
         <span
-          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+          className={`num rounded-full px-2 py-0.5 text-[10px] font-semibold ${
             tone === 'orange'
               ? 'bg-orange-500/15 text-orange-300'
               : tone === 'green'
@@ -360,7 +359,7 @@ function BookingGroup({
               : 'bg-charcoal-700 text-cream-300'
           }`}
         >
-          {count}
+          {n(count)}
         </span>
       </div>
       <div className="mt-3 space-y-2.5">{children}</div>
@@ -369,19 +368,15 @@ function BookingGroup({
 }
 
 function Empty({ text }: { text: string }) {
-  return <p className="rounded-xl border border-dashed border-charcoal-700 px-4 py-4 text-center text-xs text-cream-500">{text}</p>;
+  return (
+    <p className="rounded-xl border border-dashed border-charcoal-700 px-4 py-4 text-center text-xs text-cream-500">
+      {text}
+    </p>
+  );
 }
 
 type Act = (label: string, fn: () => Promise<unknown>) => Promise<void>;
-type ConfirmSetter = Dispatch<
-  SetStateAction<{
-    title: string;
-    message: string;
-    confirmLabel: string;
-    tone?: 'green' | 'red';
-    run: () => Promise<void>;
-  } | null>
->;
+type ConfirmSetter = Dispatch<SetStateAction<ConfirmState>>;
 
 function BookingCard({
   booking: b,
@@ -400,28 +395,30 @@ function BookingCard({
   prev?: Booking;
   next?: Booking;
 }) {
+  const { t, lang } = useI18n();
   const meta = statusMeta[b.status];
   const activeBarbers = barbers.filter((x) => x.is_active);
+  const qLabel = fmtQueue(b.queue_number, lang);
+
   return (
     <div className={`card p-4 ${b.status === 'in_service' ? 'border-orange-500/40' : ''}`}>
       <div className="flex items-start gap-3">
         <div className="w-12 shrink-0 text-center">
-          <p className="font-display text-3xl leading-none text-cream-50">{pad2(b.queue_number)}</p>
+          <p className="num text-3xl font-semibold leading-none text-cream-50">{qLabel}</p>
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium text-cream-50">{b.display_name}</p>
           <p className="mt-0.5 text-xs text-cream-400">
             {b.barber_name}
-            {b.status === 'waiting' && b.estimated_start_time ? ` · est. ${fmtTime(b.estimated_start_time)}` : ''}
-            {b.status === 'waiting' ? ` · ~${fmtWait(b.wait_minutes)}` : ''}
+            {b.status === 'waiting' && b.estimated_start_time ? ` · ${t('est')} ${fmtTime(b.estimated_start_time, lang)}` : ''}
+            {b.status === 'waiting' ? ` · ~${fmtWait(b.wait_minutes, lang)}` : ''}
           </p>
           <div className="mt-1.5 flex items-center gap-2">
-            <span className={`pill ${meta.pill}`}>{meta.label}</span>
+            <span className={`pill ${meta.pill}`}>{t(meta.labelKey)}</span>
           </div>
         </div>
       </div>
 
-      {/* Actions */}
       <div className="mt-3 flex flex-wrap gap-2">
         {b.status === 'waiting' && (
           <>
@@ -430,32 +427,32 @@ function BookingCard({
               className="rounded-xl bg-brass-500 px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-charcoal-950 disabled:opacity-40"
               onClick={() => act('start', () => api.start(b.id))}
             >
-              Start Service
+              {t('startService')}
             </button>
             <button
               disabled={Boolean(busy)}
               className="btn-ghost"
               onClick={() =>
                 setConfirm({
-                  title: `Skip queue #${pad2(b.queue_number)}?`,
-                  message: `${b.display_name} will be moved to skipped. You can restore them later.`,
-                  confirmLabel: 'Skip Customer',
+                  title: t('confirmSkipTitle', { q: qLabel }),
+                  message: t('confirmSkipMsg', { name: b.display_name }),
+                  confirmLabel: t('confirmSkipBtn'),
                   run: async () => {
                     await api.skip(b.id);
                   },
                 })
               }
             >
-              Skip
+              {t('skipBtn')}
             </button>
             <button
               disabled={Boolean(busy)}
               className="btn-ghost"
               onClick={() =>
                 setConfirm({
-                  title: `Cancel queue #${pad2(b.queue_number)}?`,
-                  message: `${b.display_name}'s booking will be cancelled.`,
-                  confirmLabel: 'Cancel Booking',
+                  title: t('confirmCancelTitle', { q: qLabel }),
+                  message: t('confirmCancelMsg', { name: b.display_name }),
+                  confirmLabel: t('confirmCancelBtn'),
                   tone: 'red',
                   run: async () => {
                     await api.cancel(b.id);
@@ -463,26 +460,24 @@ function BookingCard({
                 })
               }
             >
-              Cancel
+              {t('cancelBtn')}
             </button>
             {prev && (
               <button
                 disabled={Boolean(busy)}
                 className="btn-ghost"
-                title={`Swap with #${pad2(prev.queue_number)}`}
                 onClick={() => act('swap', () => api.swap(b.id, prev.id))}
               >
-                ↑ Move up
+                ↑ {t('moveUp')}
               </button>
             )}
             {next && (
               <button
                 disabled={Boolean(busy)}
                 className="btn-ghost"
-                title={`Swap with #${pad2(next.queue_number)}`}
                 onClick={() => act('swap', () => api.swap(b.id, next.id))}
               >
-                ↓ Move down
+                ↓ {t('moveDown')}
               </button>
             )}
             <select
@@ -494,7 +489,7 @@ function BookingCard({
                 e.target.value = '';
               }}
             >
-              <option value="">Reassign barber…</option>
+              <option value="">{t('reassign')}</option>
               {activeBarbers.map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.name}
@@ -511,9 +506,9 @@ function BookingCard({
               className="inline-flex items-center gap-2 rounded-xl bg-emerald-400 px-5 py-3 text-sm font-bold uppercase tracking-[0.14em] text-charcoal-950 disabled:opacity-40"
               onClick={() =>
                 setConfirm({
-                  title: `Complete queue #${pad2(b.queue_number)}?`,
-                  message: `${b.display_name} is done with ${b.barber_name}. This frees the barber for the next customer.`,
-                  confirmLabel: 'Complete Service',
+                  title: t('confirmCompleteTitle', { q: qLabel }),
+                  message: t('confirmCompleteMsg', { name: b.display_name, barber: b.barber_name }),
+                  confirmLabel: t('confirmCompleteBtn'),
                   tone: 'green',
                   run: async () => {
                     await api.complete(b.id);
@@ -524,23 +519,23 @@ function BookingCard({
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="3">
                 <path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
-              Complete
+              {t('completeBtn')}
             </button>
             <button
               disabled={Boolean(busy)}
               className="btn-ghost"
               onClick={() =>
                 setConfirm({
-                  title: `Skip queue #${pad2(b.queue_number)}?`,
-                  message: `${b.display_name} will be moved to skipped.`,
-                  confirmLabel: 'Skip Customer',
+                  title: t('confirmSkipTitle', { q: qLabel }),
+                  message: t('confirmSkipMsg', { name: b.display_name }),
+                  confirmLabel: t('confirmSkipBtn'),
                   run: async () => {
                     await api.skip(b.id);
                   },
                 })
               }
             >
-              Skip
+              {t('skipBtn')}
             </button>
           </>
         )}
@@ -552,16 +547,16 @@ function BookingCard({
               className="rounded-xl bg-brass-500 px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-charcoal-950 disabled:opacity-40"
               onClick={() => act('restore', () => api.restore(b.id))}
             >
-              Restore to Queue
+              {t('restore')}
             </button>
             <button
               disabled={Boolean(busy)}
               className="btn-ghost"
               onClick={() =>
                 setConfirm({
-                  title: `Cancel queue #${pad2(b.queue_number)}?`,
-                  message: `${b.display_name}'s booking will be cancelled.`,
-                  confirmLabel: 'Cancel Booking',
+                  title: t('confirmCancelTitle', { q: qLabel }),
+                  message: t('confirmCancelMsg', { name: b.display_name }),
+                  confirmLabel: t('confirmCancelBtn'),
                   tone: 'red',
                   run: async () => {
                     await api.cancel(b.id);
@@ -569,7 +564,7 @@ function BookingCard({
                 })
               }
             >
-              Cancel
+              {t('cancelBtn')}
             </button>
           </>
         )}
@@ -585,6 +580,7 @@ function WalkInForm({
   onDone: () => void;
   setToast: (t: { kind: 'ok' | 'err'; text: string } | null) => void;
 }) {
+  const { t, lang } = useI18n();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
@@ -593,7 +589,7 @@ function WalkInForm({
     e.preventDefault();
     if (busy) return;
     if (name.trim().length < 2) {
-      setToast({ kind: 'err', text: 'Enter the customer name.' });
+      setToast({ kind: 'err', text: t('errName') });
       return;
     }
     setBusy(true);
@@ -602,9 +598,9 @@ function WalkInForm({
       setName('');
       setPhone('');
       onDone();
-      setToast({ kind: 'ok', text: `Walk-in added — queue #${pad2(res.booking.queue_number)}` });
+      setToast({ kind: 'ok', text: t('walkInAdded', { q: fmtQueue(res.booking.queue_number, lang) }) });
     } catch (err) {
-      setToast({ kind: 'err', text: err instanceof ApiError ? err.message : 'Could not add walk-in' });
+      setToast({ kind: 'err', text: err instanceof ApiError ? err.message : t('toastFail') });
     } finally {
       setBusy(false);
     }
@@ -612,18 +608,18 @@ function WalkInForm({
 
   return (
     <section className="mt-5">
-      <GroupHeading>Add Walk-in</GroupHeading>
+      <GroupHeading>{t('addWalkin')}</GroupHeading>
       <form onSubmit={submit} className="mt-3 flex flex-col gap-2 sm:flex-row">
         <input
           className="input sm:flex-1"
-          placeholder="Customer name"
+          placeholder={t('walkinNamePH')}
           value={name}
           maxLength={60}
           onChange={(e) => setName(e.target.value)}
         />
         <input
-          className="input sm:w-44"
-          placeholder="Mobile (optional)"
+          className="input num sm:w-44"
+          placeholder={t('walkinPhonePH')}
           type="tel"
           inputMode="numeric"
           value={phone}
@@ -635,7 +631,7 @@ function WalkInForm({
           disabled={busy}
           className="rounded-xl bg-brass-500 px-5 py-3.5 text-xs font-semibold uppercase tracking-[0.16em] text-charcoal-950 disabled:opacity-40"
         >
-          {busy ? 'Adding…' : 'Add'}
+          {busy ? t('adding') : t('addBtn')}
         </button>
       </form>
     </section>
@@ -643,6 +639,7 @@ function WalkInForm({
 }
 
 function BarberRow({ barber, act, busy }: { barber: Barber; act: Act; busy: string | null }) {
+  const { t, n } = useI18n();
   const [name, setName] = useState(barber.name);
   useEffect(() => setName(barber.name), [barber.name]);
   const dirty = name.trim() !== barber.name;
@@ -665,18 +662,16 @@ function BarberRow({ barber, act, busy }: { barber: Barber; act: Act; busy: stri
       </div>
       <div className="flex items-center gap-2">
         <span className="text-[11px] text-cream-500">
-          {barber.workload_minutes} min load · {barber.waiting} waiting
+          {t('barberLoad', { w: n(barber.workload_minutes), c: n(barber.waiting) })}
         </span>
         <button
           disabled={Boolean(busy)}
           className={`rounded-xl px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] transition ${
-            barber.is_active
-              ? 'bg-emerald-500/15 text-emerald-300'
-              : 'bg-charcoal-700 text-cream-500'
+            barber.is_active ? 'bg-emerald-500/15 text-emerald-300' : 'bg-charcoal-700 text-cream-500'
           }`}
           onClick={() => act('barber_toggle', () => api.barberUpdate(barber.id, { is_active: !barber.is_active }))}
         >
-          {barber.is_active ? 'Active' : 'Inactive'}
+          {barber.is_active ? t('activeLabel') : t('inactiveLabel')}
         </button>
       </div>
     </div>
@@ -692,6 +687,7 @@ function DurationControl({
   act: Act;
   busy: string | null;
 }) {
+  const { t, n } = useI18n();
   const current = settings.default_service_duration;
   const [custom, setCustom] = useState(String(current));
   const presets = [30, 45];
@@ -703,44 +699,42 @@ function DurationControl({
           <button
             key={p}
             disabled={Boolean(busy)}
-            className={`rounded-xl px-5 py-3 text-sm font-semibold transition ${
+            className={`num rounded-xl px-5 py-3 text-sm font-semibold transition ${
               current === p ? 'bg-brass-500 text-charcoal-950' : 'border border-charcoal-600 text-cream-200'
             }`}
             onClick={() => act('duration', () => api.settings({ default_service_duration: p }))}
           >
-            {p} min
+            {n(p)} {t('minUnit')}
           </button>
         ))}
         <div className="flex flex-1 items-center gap-2">
           <input
-            className="input w-24 py-2.5 text-center"
+            className="input num w-24 py-2.5 text-center"
             inputMode="numeric"
             value={custom}
             onChange={(e) => setCustom(e.target.value.replace(/\D/g, '').slice(0, 3))}
-            placeholder="min"
+            placeholder={t('minUnit')}
           />
           <button
             disabled={Boolean(busy)}
             className="btn-ghost"
             onClick={() => {
-              const n = Number(custom);
-              if (!n) return;
-              act('duration', () => api.settings({ default_service_duration: n }));
+              const value = Number(custom);
+              if (!value) return;
+              act('duration', () => api.settings({ default_service_duration: value }));
             }}
           >
-            Set custom
+            {t('setCustom')}
           </button>
         </div>
       </div>
-      <p className="mt-3 text-xs text-cream-500">
-        Current: <span className="text-cream-200">{current} minutes</span> per haircut. Used to estimate wait times and
-        to balance customers across barbers.
-      </p>
+      <p className="mt-3 text-xs text-cream-500">{t('durationHint', { d: n(current) })}</p>
     </div>
   );
 }
 
-function QrSection({ barberCount }: { barberCount: number }) {
+function QrSection() {
+  const { t } = useI18n();
   const url = useMemo(() => window.location.origin + '/', []);
   const [img, setImg] = useState<string | null>(null);
 
@@ -762,15 +756,15 @@ function QrSection({ barberCount }: { barberCount: number }) {
     if (!img) return;
     const w = window.open('', '_blank', 'width=520,height=720');
     if (!w) return;
-    w.document.write(`<!doctype html><html><head><title>O For Haircut — Queue QR</title>
+    w.document.write(`<!doctype html><html><head><title>${t('brand')} — ${t('qrTitle')}</title>
       <style>
         body{margin:0;font-family:Georgia,serif;background:#fff;color:#111;display:flex;align-items:center;justify-content:center;min-height:100vh}
         .wrap{text-align:center;padding:40px}
-        h1{font-size:30px;letter-spacing:.18em;margin:0 0 6px}
+        h1{font-size:30px;letter-spacing:.14em;margin:0 0 6px}
         p{font-family:Arial,sans-serif;font-size:14px;color:#444;margin:4px 0 18px}
         img{width:320px;height:320px}
       </style></head><body><div class="wrap">
-      <h1>O FOR HAIRCUT</h1><p>Scan to check the live queue &amp; book your spot</p>
+      <h1>${t('brand')}</h1><p>${t('qrHint')}</p>
       <img src="${img}" onload="setTimeout(()=>window.print(),300)" />
       </div></body></html>`);
     w.document.close();
@@ -778,7 +772,7 @@ function QrSection({ barberCount }: { barberCount: number }) {
 
   return (
     <section className="mt-8">
-      <GroupHeading>QR Code</GroupHeading>
+      <GroupHeading>{t('qrTitle')}</GroupHeading>
       <div className="card mt-3 flex flex-col items-center gap-4 p-5 sm:flex-row sm:items-start">
         <div className="rounded-2xl bg-cream-100 p-3">
           {img ? (
@@ -788,25 +782,28 @@ function QrSection({ barberCount }: { barberCount: number }) {
           )}
         </div>
         <div className="flex-1 text-center sm:text-left">
-          <p className="text-sm text-cream-200">Customers scan this to open the live queue.</p>
-          <p className="mt-1 break-all text-xs text-cream-500">{url}</p>
+          <p className="text-sm text-cream-200">{t('qrHint')}</p>
+          <p className="num mt-1 break-all text-xs text-cream-500">{url}</p>
           <div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
             {img && (
               <a
                 href={img}
-                download="o-for-haircut-queue-qr.png"
+                download="arjun-haircut-queue-qr.png"
                 className="rounded-xl bg-brass-500 px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-charcoal-950"
               >
-                Download PNG
+                {t('downloadPng')}
               </a>
             )}
             <button onClick={printQr} disabled={!img} className="btn-ghost">
-              Print QR
+              {t('printQr')}
             </button>
           </div>
-          <p className="mt-3 text-[11px] text-cream-500">Tip: print and tape it to the front door or mirror. {barberCount} barbers active.</p>
+          <p className="mt-3 text-[11px] text-cream-500">{t('qrTip')}</p>
         </div>
       </div>
     </section>
   );
 }
+
+/* keep fmtTimeLabel imported for future use without TS noise */
+void fmtTimeLabel;

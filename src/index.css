@@ -15,6 +15,25 @@
   ::selection {
     @apply bg-brass-500/40 text-cream-50;
   }
+
+  /* Bangla mode: use Bengali typefaces; English keeps Cormorant + Inter */
+  .lang-bn {
+    font-family: 'Hind Siliguri', Inter, system-ui, sans-serif;
+  }
+  .lang-bn .font-display {
+    font-family: 'Noto Serif Bengali', Georgia, serif;
+    letter-spacing: 0 !important;
+  }
+  .lang-en {
+    font-family: Inter, system-ui, sans-serif;
+  }
+  /* Digits must never be confused with letters: tabular sans figures */
+  .num {
+    font-family: Inter, 'Hind Siliguri', system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum' 1;
+    letter-spacing: 0.01em;
+  }
 }
 
 @layer components {

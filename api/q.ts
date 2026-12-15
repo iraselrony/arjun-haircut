@@ -543,9 +543,15 @@ async function adminAction(action: string, body: Record<string, any>) {
 
     case 'complete': {
       if (!booking) return fail(404, 'Booking not found.');
-      if (booking.status !== 'in_service') return fail(409, 'Only an in-service customer can be completed.');
+      if (booking.status !== 'in_service' && booking.status !== 'waiting') {
+        return fail(409, 'Only a waiting or in-service customer can be completed.');
+      }
       await db.query(
-        `update salon_bookings set status = 'completed', completed_at = now() where id = $1`,
+        `update salon_bookings
+            set status = 'completed',
+                service_started_at = coalesce(service_started_at, now()),
+                completed_at = now()
+          where id = $1`,
         [booking.id],
       );
       await refreshEstimates(booking.booking_date);
