@@ -29,7 +29,7 @@ function Shell() {
     if (busy.current) return;
     busy.current = true;
     try {
-      const next = await fetchQueue();
+      const next = await fetchQueue(route === 'admin');
       setData(next);
       setOnline(true);
       setFatal(null);
@@ -43,7 +43,7 @@ function Shell() {
       busy.current = false;
       setBooted(true);
     }
-  }, []);
+  }, [route]);
 
   useEffect(() => {
     void refresh();

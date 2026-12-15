@@ -68,6 +68,13 @@ check(
 const barberIds = new Set([b1.body.booking.assigned_barber_id, b2.body.booking.assigned_barber_id, b3.body.booking.assigned_barber_id]);
 check('3 bookings spread across 3 barbers', barberIds.size === 3, [...barberIds]);
 
+// Admin queue exposes phone numbers, public queue must not
+const adminQ = await call('GET', 'admin_queue');
+const adminMatch = adminQ.body.bookings.find((x: any) => x.id === b1.body.booking.id);
+check('admin_queue exposes phone for staff', adminMatch?.phone === phones[0], adminMatch);
+const publicQ = await call('GET', 'queue');
+check('public queue still hides phone', !JSON.stringify(publicQ.body).includes(phones[0]));
+
 // 4. Duplicate phone same day
 const dup = await call('POST', 'book', { name: 'Test One Again', phone: phones[0] });
 check('duplicate phone rejected (409)', dup.status === 409, dup);
@@ -128,22 +135,27 @@ check('skip ok', skipped.status === 200, skipped);
 const restored = await call('POST', 'restore', { booking_id: b2.body.booking.id });
 check('restore ok', restored.status === 200, restored);
 
-// 9. Reassign barber
-const targetBarber = q3.body.barbers.find((b: any) => b.id !== b2.body.booking.assigned_barber_id);
-const reassigned = await call('POST', 'reassign', { booking_id: b2.body.booking.id, barber_id: targetBarber.id });
+// 9. Reassign barber (use a waiting booking — the restored one is auto-promoted to in-service)
+const targetBarber = q3.body.barbers.find((b: any) => b.id !== b3.body.booking.assigned_barber_id);
+const reassigned = await call('POST', 'reassign', { booking_id: b3.body.booking.id, barber_id: targetBarber.id });
 check('reassign ok', reassigned.status === 200, reassigned);
 
 // 10. Swap queue order
-const swapRes = await call('POST', 'swap', { a_id: b2.body.booking.id, b_id: b3.body.booking.id });
+const swapRes = await call('POST', 'swap', { a_id: b3.body.booking.id, b_id: b4.body.booking.id });
 check('swap ok', swapRes.status === 200, swapRes);
 const q4 = await call('GET', 'queue');
-const b2After = q4.body.bookings.find((x: any) => x.id === b2.body.booking.id);
 const b3After = q4.body.bookings.find((x: any) => x.id === b3.body.booking.id);
-check('queue numbers swapped', b2After.queue_number === b3.body.booking.queue_number && b3After.queue_number === b2.body.booking.queue_number, [b2After, b3After]);
+const b4After = q4.body.bookings.find((x: any) => x.id === b4.body.booking.id);
+check(
+  'queue numbers swapped',
+  b3After.queue_number === b4.body.booking.queue_number &&
+    b4After.queue_number === b3.body.booking.queue_number,
+  [b3After, b4After],
+);
 
 // 11. Lookup by phone
 const lookup = await call('POST', 'lookup', { phone: phones[1] });
-check('lookup ok', lookup.status === 200 && lookup.body.booking.queue_number === b2After.queue_number, lookup);
+check('lookup ok', lookup.status === 200 && lookup.body.booking.id === b2.body.booking.id, lookup);
 const lookupNo = await call('POST', 'lookup', { phone: '01999999999' });
 check('lookup unknown returns 404', lookupNo.status === 404, lookupNo);
 
@@ -176,10 +188,18 @@ const off3 = await call('POST', 'barber_update', { barber_id: barbers[2].id, is_
 check('last active barber cannot be deactivated', off3.status === 409, off3);
 await call('POST', 'barber_update', { barber_id: barbers[1].id, is_active: true });
 
-// 14. Walk-in works even with bookings paused
+// 14. Walk-in works even with bookings paused; admin can pick the barber
 await call('POST', 'settings', { booking_enabled: false });
 const walkin = await call('POST', 'walkin', { name: 'Walk In' });
 check('walk-in ok while paused', walkin.status === 200, walkin);
+const q7 = await call('GET', 'queue');
+const chosenBarber = q7.body.barbers.find((x: any) => x.is_active);
+const walkinChosen = await call('POST', 'walkin', { name: 'Walk In', barber_id: chosenBarber.id });
+check(
+  'walk-in respects chosen barber',
+  walkinChosen.status === 200 && walkinChosen.body.booking.assigned_barber_id === chosenBarber.id,
+  walkinChosen,
+);
 await call('POST', 'settings', { booking_enabled: true });
 
 // 15. Cancel

@@ -2,11 +2,11 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 
 // Self-hosted fonts (no external request, no FOUT on slow Bangladeshi networks)
-import '@fontsource/hind-siliguri/300.css';
-import '@fontsource/hind-siliguri/400.css';
-import '@fontsource/hind-siliguri/500.css';
-import '@fontsource/hind-siliguri/600.css';
-import '@fontsource/hind-siliguri/700.css';
+import '@fontsource/noto-sans-bengali/300.css';
+import '@fontsource/noto-sans-bengali/400.css';
+import '@fontsource/noto-sans-bengali/500.css';
+import '@fontsource/noto-sans-bengali/600.css';
+import '@fontsource/noto-sans-bengali/700.css';
 import '@fontsource/noto-serif-bengali/500.css';
 import '@fontsource/noto-serif-bengali/600.css';
 import '@fontsource/noto-serif-bengali/700.css';

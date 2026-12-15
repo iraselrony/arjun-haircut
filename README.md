@@ -4,7 +4,9 @@ Mobile-first salon queue app. Customers scan a QR code, see the live queue, and 
 number with just a name + mobile number. No accounts, no app, no login.
 
 - **Language:** Bangla is the default; an **EN / বাংলা** switcher sits in the top-right corner (choice is remembered per device)
-- **Fonts:** self-hosted via `@fontsource` (Hind Siliguri, Noto Serif Bengali, Inter, Cormorant Garamond) — no external font request, no FOUT
+- **Fonts:** self-hosted via `@fontsource` — Noto Sans Bengali (body + numerals), Noto Serif Bengali (display), Inter + Cormorant Garamond (English). No external font request, no FOUT; Bangla numerals use Noto Sans Bengali so `১` and `০` stay clearly distinct
+- **Phone for staff:** the admin dashboard fetches `GET /api/q?action=admin_queue`, which adds `phone` to each booking (tap to call). The public queue endpoint still never returns phone numbers
+- **Walk-in with barber choice:** the admin "Add Walk-in" form has a barber dropdown (Auto — least busy, or pick a specific active barber); the API accepts `barber_id` on `walkin`
 - **Queue flow:** the front of the queue is **always In Service** — the lowest waiting number is auto-promoted when nobody is being served, and the next waiting customer auto-promotes as soon as the current service is completed
 - **ETA slots:** one shared queue — slot 1 starts at the current service start time, every following waiting customer gets the next slot (`+ haircut duration`), shown as an estimated clock time
 - **Brand:** `ARJUN HAIRCUT` in English, `অর্জুন হেয়ারকাট` in Bangla; numerals follow the language (০১, ০২ … in Bangla, 01, 02 … in English) with tabular sans digits so `1` never looks like `I`

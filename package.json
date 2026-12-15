@@ -12,8 +12,8 @@
   },
   "dependencies": {
     "@fontsource/cormorant-garamond": "^5.3.1",
-    "@fontsource/hind-siliguri": "^5.3.1",
     "@fontsource/inter": "^5.3.2",
+    "@fontsource/noto-sans-bengali": "^5.3.1",
     "@fontsource/noto-serif-bengali": "^5.3.1",
     "pg": "^8.13.1",
     "qrcode": "^1.5.4",

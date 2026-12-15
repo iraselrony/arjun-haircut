@@ -36,6 +36,7 @@ interface BookingRow {
   completed_at: string | null;
   cancelled_at: string | null;
   display_name: string;
+  phone?: string | null;
 }
 
 type Queryable = { query: (text: string, params?: unknown[]) => Promise<{ rows: any[] }> };
@@ -206,7 +207,7 @@ async function getBookings(db: Queryable, date: string): Promise<BookingRow[]> {
   const res = await db.query(
     `select b.id, b.customer_id, b.booking_date::text as booking_date, b.queue_number,
             b.assigned_barber_id, b.status, b.estimated_start_time, b.booked_at,
-            b.service_started_at, b.completed_at, b.cancelled_at, c.name as display_name
+            b.service_started_at, b.completed_at, b.cancelled_at, c.name as display_name, c.phone
        from salon_bookings b
        join salon_customers c on c.id = b.customer_id
       where b.booking_date = $1
@@ -245,6 +246,7 @@ function publicBooking(
   ahead: Record<string, number>,
   barberNames: Record<string, string>,
   nowMs: number,
+  includePhone = false,
 ) {
   const e = est[b.id];
   let estimated: string | null = iso(b.estimated_start_time);
@@ -271,6 +273,7 @@ function publicBooking(
     estimated_start_time: estimated,
     wait_minutes: waitMinutes,
     people_ahead: b.status === 'waiting' ? ahead[b.id] ?? 0 : 0,
+    ...(includePhone ? { phone: b.phone ?? null } : {}),
   };
 }
 
@@ -286,7 +289,7 @@ function formatTime12(t: string): string {
 /* Queue payload                                                       */
 /* ------------------------------------------------------------------ */
 
-async function loadQueue(db: Queryable) {
+async function loadQueue(db: Queryable, includePhone = false) {
   const now = new Date();
   const nowMs = now.getTime();
   const { date, minutes } = dhakaNow(now);
@@ -335,7 +338,7 @@ async function loadQueue(db: Queryable) {
       waiting: computed.counts[b.id]?.waiting ?? 0,
       in_service: computed.counts[b.id]?.in_service ?? 0,
     })),
-    bookings: bookings.map((b) => publicBooking(b, computed.est, computed.ahead, barberNames, nowMs)),
+    bookings: bookings.map((b) => publicBooking(b, computed.est, computed.ahead, barberNames, nowMs, includePhone)),
   };
 }
 
@@ -361,10 +364,12 @@ async function createBooking(input: {
   name: unknown;
   phone: unknown;
   walkIn?: boolean;
+  barberId?: unknown;
 }) {
   const name = normalizeName(input.name);
   const phoneRaw = normalizePhone(input.phone);
   const isWalkIn = Boolean(input.walkIn);
+  const requestedBarber = typeof input.barberId === 'string' && input.barberId ? input.barberId : null;
 
   if (name.length < 2) return fail(400, 'Please enter your name.');
   if (!isWalkIn && phoneRaw.length < 10) return fail(400, 'Please enter a valid mobile number.');
@@ -413,7 +418,16 @@ async function createBooking(input: {
     const barbers = await getBarbers(client);
     const bookings = await getBookings(client, date);
     const computed = computeState(bookings, barbers, settings.default_service_duration, nowMs);
-    const barber = pickBarber(barbers, computed.workloads);
+    let barber: BarberRow | null;
+    if (requestedBarber) {
+      barber = barbers.find((b) => b.id === requestedBarber && b.is_active) ?? null;
+      if (!barber) {
+        await client.query('ROLLBACK');
+        return fail(400, 'Selected barber is not available.', { code: 'BARBER_UNAVAILABLE' });
+      }
+    } else {
+      barber = pickBarber(barbers, computed.workloads);
+    }
     if (!barber) {
       await client.query('ROLLBACK');
       return fail(409, 'No barber is currently available. Please ask the counter.', { code: 'NO_BARBER' });
@@ -679,7 +693,12 @@ async function adminAction(action: string, body: Record<string, any>) {
     }
 
     case 'walkin': {
-      const res = await createBooking({ name: body.name, phone: body.phone, walkIn: true });
+      const res = await createBooking({
+        name: body.name,
+        phone: body.phone,
+        walkIn: true,
+        barberId: body.barber_id,
+      });
       return res;
     }
 
@@ -750,6 +769,10 @@ export async function handle(input: {
   try {
     if (action === 'queue' && method === 'GET') {
       return { status: 200, body: await loadQueue(db) };
+    }
+
+    if (action === 'admin_queue' && method === 'GET') {
+      return { status: 200, body: await loadQueue(db, true) };
     }
 
     if (action === 'book' && method === 'POST') {

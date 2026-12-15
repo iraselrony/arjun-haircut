@@ -18,7 +18,7 @@
 
   /* Bangla mode: use Bengali typefaces; English keeps Cormorant + Inter */
   .lang-bn {
-    font-family: 'Hind Siliguri', Inter, system-ui, sans-serif;
+    font-family: 'Noto Sans Bengali', Inter, system-ui, sans-serif;
     letter-spacing: 0 !important;
   }
   .lang-bn * {
@@ -27,11 +27,14 @@
   .lang-bn .font-display {
     font-family: 'Noto Serif Bengali', Georgia, serif;
   }
-  /* Bangla glyphs need breathing room — never clip numerals or matras */
+  /* Bangla numerals — Noto Sans Bengali keeps ১ clearly distinct from ০ */
   .lang-bn .num {
+    font-family: 'Noto Sans Bengali', Inter, system-ui, sans-serif;
+    font-weight: 600;
     line-height: 1.3 !important;
     padding-block: 0.04em;
     overflow: visible;
+    font-variant-numeric: normal;
   }
   .lang-bn .font-display {
     line-height: 1.35 !important;

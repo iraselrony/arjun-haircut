@@ -208,7 +208,7 @@ function AdminDashboard({ data, online, onRefresh, onLogout }: Props & { onLogou
       </section>
 
       {/* Add walk-in */}
-      <WalkInForm onDone={onRefresh} setToast={setToast} />
+      <WalkInForm onDone={onRefresh} setToast={setToast} barbers={barbers} />
 
       {/* Booking lists */}
       <BookingGroup title={t('groupInService')} tone="orange" count={inService.length}>
@@ -413,6 +413,18 @@ function BookingCard({
             {b.status === 'waiting' && b.estimated_start_time ? ` · ${t('est')} ${fmtTime(b.estimated_start_time, lang)}` : ''}
             {b.status === 'waiting' ? ` · ~${fmtWait(b.wait_minutes, lang)}` : ''}
           </p>
+          {b.phone ? (
+            <a
+              href={`tel:${b.phone}`}
+              className="num mt-1 inline-flex items-center gap-1.5 text-sm font-semibold text-brass-400 underline-offset-4 hover:underline"
+              title={b.phone}
+            >
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.2-1.2a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2Z" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              {b.phone}
+            </a>
+          ) : null}
           <div className="mt-1.5 flex items-center gap-2">
             <span className={`pill ${meta.pill}`}>{t(meta.labelKey)}</span>
           </div>
@@ -576,14 +588,18 @@ function BookingCard({
 function WalkInForm({
   onDone,
   setToast,
+  barbers,
 }: {
   onDone: () => void;
   setToast: (t: { kind: 'ok' | 'err'; text: string } | null) => void;
+  barbers: Barber[];
 }) {
   const { t, lang } = useI18n();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [barberId, setBarberId] = useState('');
   const [busy, setBusy] = useState(false);
+  const activeBarbers = barbers.filter((b) => b.is_active);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -594,9 +610,10 @@ function WalkInForm({
     }
     setBusy(true);
     try {
-      const res = await api.walkin(name.trim(), phone.replace(/\D/g, '') || undefined);
+      const res = await api.walkin(name.trim(), phone.replace(/\D/g, '') || undefined, barberId || undefined);
       setName('');
       setPhone('');
+      setBarberId('');
       onDone();
       setToast({ kind: 'ok', text: t('walkInAdded', { q: fmtQueue(res.booking.queue_number, lang) }) });
     } catch (err) {
@@ -618,7 +635,7 @@ function WalkInForm({
           onChange={(e) => setName(e.target.value)}
         />
         <input
-          className="input num sm:w-44"
+          className="input num sm:w-40"
           placeholder={t('walkinPhonePH')}
           type="tel"
           inputMode="numeric"
@@ -626,6 +643,19 @@ function WalkInForm({
           maxLength={15}
           onChange={(e) => setPhone(e.target.value)}
         />
+        <select
+          className="rounded-xl border border-charcoal-600 bg-charcoal-900 px-3 py-3.5 text-sm text-cream-200"
+          value={barberId}
+          aria-label={t('walkinBarber')}
+          onChange={(e) => setBarberId(e.target.value)}
+        >
+          <option value="">{t('walkinBarberAuto')}</option>
+          {activeBarbers.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name}
+            </option>
+          ))}
+        </select>
         <button
           type="submit"
           disabled={busy}

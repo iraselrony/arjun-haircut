@@ -25,8 +25,9 @@ async function parse<T>(res: Response): Promise<T> {
   return data as T;
 }
 
-export async function fetchQueue(signal?: AbortSignal): Promise<QueueState> {
-  const res = await fetch(`${BASE}?action=queue&t=${Date.now()}`, { cache: 'no-store', signal });
+export async function fetchQueue(admin = false, signal?: AbortSignal): Promise<QueueState> {
+  const action = admin ? 'admin_queue' : 'queue';
+  const res = await fetch(`${BASE}?action=${action}&t=${Date.now()}`, { cache: 'no-store', signal });
   return parse<QueueState>(res);
 }
 
@@ -50,7 +51,8 @@ export const api = {
   cancel: (bookingId: string) => post('cancel', { booking_id: bookingId }),
   reassign: (bookingId: string, barberId: string) => post('reassign', { booking_id: bookingId, barber_id: barberId }),
   swap: (aId: string, bId: string) => post('swap', { a_id: aId, b_id: bId }),
-  walkin: (name: string, phone?: string) => post<{ booking: Booking }>('walkin', { name, phone }),
+  walkin: (name: string, phone?: string, barberId?: string) =>
+    post<{ booking: Booking }>('walkin', { name, phone, barber_id: barberId }),
   barberUpdate: (barberId: string, patch: { name?: string; is_active?: boolean }) =>
     post('barber_update', { barber_id: barberId, ...patch }),
   settings: (patch: {
