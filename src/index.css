@@ -19,10 +19,13 @@
   /* Bangla mode: use Bengali typefaces; English keeps Cormorant + Inter */
   .lang-bn {
     font-family: 'Hind Siliguri', Inter, system-ui, sans-serif;
+    letter-spacing: 0 !important;
+  }
+  .lang-bn * {
+    letter-spacing: 0 !important;
   }
   .lang-bn .font-display {
     font-family: 'Noto Serif Bengali', Georgia, serif;
-    letter-spacing: 0 !important;
   }
   .lang-en {
     font-family: Inter, system-ui, sans-serif;
