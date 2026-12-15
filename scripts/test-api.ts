@@ -18,7 +18,7 @@ function check(label: string, cond: boolean, extra?: unknown) {
   if (!cond) failures++;
 }
 
-const phones = ['01700000001', '01700000002', '01700000003', '01700000004'];
+const phones = ['01700000001', '01700000002', '01700000003', '01700000004', '01700000041', '01700000042'];
 
 async function cleanup() {
   await pool.query(
@@ -205,6 +205,37 @@ await call('POST', 'settings', { booking_enabled: true });
 // 15. Cancel
 const cancel = await call('POST', 'cancel', { booking_id: b4.body.booking.id });
 check('cancel ok', cancel.status === 200, cancel);
+
+// 16. Appointment slot booking: customer picks a later clock time
+const slotAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
+const dhakaDay = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Dhaka',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+const sameDay = dhakaDay.format(slotAt) === dhakaDay.format(new Date());
+if (sameDay) {
+  const slotRes = await call('POST', 'book', { name: 'Slot Test', phone: phones[4], slot: slotAt.toISOString() });
+  check('slot booking ok', slotRes.status === 200, slotRes);
+  check('slot stored on booking', slotRes.body?.booking?.scheduled_for === slotAt.toISOString(), slotRes.body?.booking);
+  check(
+    'slot sets estimated clock time',
+    new Date(slotRes.body?.booking?.estimated_start_time).getTime() >= slotAt.getTime(),
+    slotRes.body?.booking,
+  );
+  const queueAfterSlot = await call('GET', 'queue');
+  const slotBooking = queueAfterSlot.body.bookings.find((x: any) => x.id === slotRes.body.booking.id);
+  check('future slot stays waiting (not promoted)', slotBooking && slotBooking.status === 'waiting', slotBooking);
+} else {
+  console.log('SKIP slot test (too close to midnight)');
+}
+const pastRes = await call('POST', 'book', {
+  name: 'Slot Test',
+  phone: phones[5],
+  slot: new Date(Date.now() - 3600_000).toISOString(),
+});
+check('past slot rejected', pastRes.status === 400, pastRes);
 
 // Cleanup test rows
 const allPhones = [...phones, ...simulPhones];

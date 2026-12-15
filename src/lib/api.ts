@@ -42,7 +42,7 @@ async function post<T>(action: string, body: Record<string, unknown> = {}): Prom
 }
 
 export const api = {
-  book: (name: string, phone: string) => post<{ booking: Booking }>('book', { name, phone }),
+  book: (name: string, phone: string, slot?: string) => post<{ booking: Booking }>('book', { name, phone, slot }),
   lookup: (phone: string) => post<{ booking: Booking }>('lookup', { phone }),
   start: (bookingId: string) => post('start', { booking_id: bookingId }),
   complete: (bookingId: string) => post('complete', { booking_id: bookingId }),

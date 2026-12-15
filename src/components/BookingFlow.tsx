@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { api, ApiError } from '../lib/api';
 import type { Booking } from '../lib/types';
-import { fmtQueue, fmtTime, fmtWait } from '../lib/format';
+import { fmtQueue, fmtTime, fmtWait, nextSlots } from '../lib/format';
 import { useI18n } from '../lib/i18n';
 import { statusMeta } from '../lib/status';
 
@@ -59,10 +59,13 @@ export function BookingFlow({
   onClose: () => void;
   onBooked: (b: Booking) => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [step, setStep] = useState<Step>('form');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [slotMode, setSlotMode] = useState<'now' | 'slot'>('now');
+  const slots = nextSlots(lang);
+  const [slotIso, setSlotIso] = useState(() => slots[0]?.iso ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [booking, setBooking] = useState<Booking | null>(null);
@@ -85,7 +88,7 @@ export function BookingFlow({
     setBusy(true);
     setError(null);
     try {
-      const res = await api.book(name.trim(), digits);
+      const res = await api.book(name.trim(), digits, slotMode === 'slot' && slotIso ? slotIso : undefined);
       setBooking(res.booking);
       setStep('success');
       onBooked(res.booking);
@@ -129,6 +132,50 @@ export function BookingFlow({
               />
               <p className="mt-1.5 text-[11px] text-cream-500">{t('phoneHint')}</p>
             </div>
+            <div>
+              <label className="label mb-1.5 block">{t('whenLabel')}</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSlotMode('now')}
+                  className={`rounded-xl px-3 py-3 text-xs font-semibold transition ${
+                    slotMode === 'now'
+                      ? 'bg-brass-500 text-charcoal-950'
+                      : 'border border-charcoal-600 text-cream-200'
+                  }`}
+                >
+                  {t('whenNow')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSlotMode('slot')}
+                  className={`rounded-xl px-3 py-3 text-xs font-semibold transition ${
+                    slotMode === 'slot'
+                      ? 'bg-brass-500 text-charcoal-950'
+                      : 'border border-charcoal-600 text-cream-200'
+                  }`}
+                >
+                  {t('whenLater')}
+                </button>
+              </div>
+              {slotMode === 'slot' && (
+                <>
+                  <select
+                    className="input mt-2"
+                    value={slotIso}
+                    onChange={(e) => setSlotIso(e.target.value)}
+                    aria-label={t('timeLabel')}
+                  >
+                    {slots.map((s) => (
+                      <option key={s.iso} value={s.iso}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="mt-1.5 text-[11px] text-cream-500">{t('slotNote')}</p>
+                </>
+              )}
+            </div>
           </div>
           {error && <p className="rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</p>}
           <button type="submit" className="btn-primary">
@@ -144,6 +191,10 @@ export function BookingFlow({
             <Row label={t('nameLabel')} value={name.trim()} />
             <Row label={t('mobileLabel')} value={digits} />
             <Row label={t('haircutLabel')} value={t('haircutToday')} />
+            <Row
+              label={t('timeLabel')}
+              value={slotMode === 'slot' && slotIso ? fmtTime(slotIso, lang) : t('nowOption')}
+            />
           </div>
           <p className="text-sm text-cream-400">{t('confirmNote')}</p>
           {error && <p className="rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</p>}

@@ -24,6 +24,7 @@ create table if not exists salon_bookings (
   status text not null default 'waiting'
     check (status in ('waiting', 'in_service', 'completed', 'skipped', 'cancelled')),
   estimated_start_time timestamptz,
+  scheduled_for timestamptz,
   booked_at timestamptz not null default now(),
   service_started_at timestamptz,
   completed_at timestamptz,
@@ -32,6 +33,9 @@ create table if not exists salon_bookings (
 );
 create index if not exists salon_bookings_date_idx on salon_bookings (booking_date);
 create index if not exists salon_bookings_barber_idx on salon_bookings (assigned_barber_id, booking_date);
+
+-- migration for existing databases: appointment slot chosen by the customer
+alter table salon_bookings add column if not exists scheduled_for timestamptz;
 
 create table if not exists salon_settings (
   id integer primary key default 1,

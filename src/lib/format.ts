@@ -103,6 +103,22 @@ export function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
 
+/** Bangla-locale-friendly helper: today's upcoming 30-minute appointment slots */
+export function nextSlots(lang: Lang, count = 16): { iso: string; label: string }[] {
+  const now = new Date();
+  const p = dhakaParts(now);
+  const nowMin = p.hh * 60 + p.mm;
+  const first = Math.floor(nowMin / 30) * 30 + 30;
+  const out: { iso: string; label: string }[] = [];
+  for (let m = first; m <= 23 * 60 + 30 && out.length < count; m += 30) {
+    const hh = Math.floor(m / 60);
+    const mm = m % 60;
+    const iso = new Date(Date.UTC(p.y, p.m - 1, p.d, hh - 6, mm)).toISOString();
+    out.push({ iso, label: fmtTime(iso, lang) });
+  }
+  return out;
+}
+
 /** Locale-aware 2-digit queue number: 01 / ০১ */
 export function fmtQueue(n: number, lang: Lang): string {
   return lang === 'bn' ? toBn(pad2(n)) : pad2(n);

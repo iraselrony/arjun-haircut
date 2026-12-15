@@ -12,6 +12,7 @@ export interface Booking {
   people_ahead: number;
   booking_date?: string;
   phone?: string | null;
+  scheduled_for?: string | null;
 }
 
 export interface Barber {

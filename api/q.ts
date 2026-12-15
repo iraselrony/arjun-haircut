@@ -31,6 +31,7 @@ interface BookingRow {
   assigned_barber_id: string | null;
   status: BookingStatus;
   estimated_start_time: string | null;
+  scheduled_for: string | null;
   booked_at: string;
   service_started_at: string | null;
   completed_at: string | null;
@@ -147,13 +148,25 @@ function computeState(
   // Public ETA — one shared queue, one slot per customer in queue order.
   // The first slot is the current service's start time (or now), every
   // following waiting customer gets the next slot (+ haircut duration).
+  // Customers who picked an appointment slot keep their own clock time.
+  const waitingOrdered = activeSorted
+    .filter((b) => b.status === 'waiting')
+    .slice()
+    .sort((a, b) => {
+      const ta = a.scheduled_for ? Math.max(new Date(a.scheduled_for).getTime(), nowMs) : nowMs;
+      const tb = b.scheduled_for ? Math.max(new Date(b.scheduled_for).getTime(), nowMs) : nowMs;
+      return ta - tb || a.queue_number - b.queue_number;
+    });
+  const sequence = [...activeSorted.filter((b) => b.status === 'in_service'), ...waitingOrdered];
+
   let cursor = nowMs;
-  for (const b of activeSorted) {
+  for (const b of sequence) {
     if (b.status === 'in_service') {
       const started = b.service_started_at ? new Date(b.service_started_at).getTime() : nowMs;
       cursor = Math.max(cursor, started) + durationMinutes * 60_000;
     } else {
-      const startMs = Math.max(cursor, nowMs);
+      const sched = b.scheduled_for ? new Date(b.scheduled_for).getTime() : 0;
+      const startMs = Math.max(cursor, nowMs, sched);
       est[b.id] = { startMs, waitMinutes: Math.max(0, Math.round((startMs - nowMs) / 60_000)) };
       cursor = startMs + durationMinutes * 60_000;
     }
@@ -206,7 +219,7 @@ async function getBarbers(db: Queryable): Promise<BarberRow[]> {
 async function getBookings(db: Queryable, date: string): Promise<BookingRow[]> {
   const res = await db.query(
     `select b.id, b.customer_id, b.booking_date::text as booking_date, b.queue_number,
-            b.assigned_barber_id, b.status, b.estimated_start_time, b.booked_at,
+            b.assigned_barber_id, b.status, b.estimated_start_time, b.scheduled_for, b.booked_at,
             b.service_started_at, b.completed_at, b.cancelled_at, c.name as display_name, c.phone
        from salon_bookings b
        join salon_customers c on c.id = b.customer_id
@@ -227,8 +240,12 @@ async function autoPromote(db: Queryable, date: string): Promise<void> {
     [date],
   );
   if (active.rows.length) return;
+  // Skip future appointments — only someone who is due now can be in service.
   const next = await db.query(
-    `select id from salon_bookings where booking_date = $1 and status = 'waiting' order by queue_number asc limit 1`,
+    `select id from salon_bookings
+      where booking_date = $1 and status = 'waiting'
+        and (scheduled_for is null or scheduled_for <= now())
+      order by queue_number asc limit 1`,
     [date],
   );
   if (!next.rows[0]) return;
@@ -271,6 +288,7 @@ function publicBooking(
     barber_name: b.assigned_barber_id ? barberNames[b.assigned_barber_id] ?? '—' : '—',
     status: b.status,
     estimated_start_time: estimated,
+    scheduled_for: iso(b.scheduled_for),
     wait_minutes: waitMinutes,
     people_ahead: b.status === 'waiting' ? ahead[b.id] ?? 0 : 0,
     ...(includePhone ? { phone: b.phone ?? null } : {}),
@@ -365,6 +383,7 @@ async function createBooking(input: {
   phone: unknown;
   walkIn?: boolean;
   barberId?: unknown;
+  slot?: unknown;
 }) {
   const name = normalizeName(input.name);
   const phoneRaw = normalizePhone(input.phone);
@@ -395,6 +414,30 @@ async function createBooking(input: {
         await client.query('ROLLBACK');
         return fail(403, block, { code: 'BOOKING_CLOSED' });
       }
+    }
+
+    // Optional appointment slot chosen by the customer ("I'll come at 4 PM")
+    let scheduledFor: string | null = null;
+    if (input.slot !== undefined && input.slot !== null && String(input.slot) !== '') {
+      const slotDate = new Date(String(input.slot));
+      if (Number.isNaN(slotDate.getTime())) {
+        await client.query('ROLLBACK');
+        return fail(400, 'Invalid slot time.');
+      }
+      const sp = dhakaNow(slotDate);
+      if (sp.date !== date) {
+        await client.query('ROLLBACK');
+        return fail(400, 'Slot must be today.');
+      }
+      if (slotDate.getTime() < nowMs - 60_000) {
+        await client.query('ROLLBACK');
+        return fail(400, 'That slot time has already passed.');
+      }
+      if (sp.minutes >= timeToMinutes(settings.closing_time)) {
+        await client.query('ROLLBACK');
+        return fail(400, 'Slot must be before closing time.');
+      }
+      scheduledFor = slotDate.toISOString();
     }
 
     // Duplicate guard: same phone, same business day, not cancelled
@@ -459,13 +502,23 @@ async function createBooking(input: {
       customerId = inserted.rows[0].id;
     }
 
-    const estStartMs = nowMs + (computed.workloads[barber.id] ?? 0) * 60_000;
+    const estStartMs = scheduledFor
+      ? new Date(scheduledFor).getTime()
+      : nowMs + (computed.workloads[barber.id] ?? 0) * 60_000;
     const inserted = await client.query(
       `insert into salon_bookings
-         (customer_id, booking_date, queue_number, assigned_barber_id, status, estimated_start_time, booked_at)
-       values ($1, $2, $3, $4, 'waiting', $5, $6)
+         (customer_id, booking_date, queue_number, assigned_barber_id, status, estimated_start_time, scheduled_for, booked_at)
+       values ($1, $2, $3, $4, 'waiting', $5, $6, $7)
        returning id`,
-      [customerId, date, queueNumber, barber.id, new Date(estStartMs).toISOString(), now.toISOString()],
+      [
+        customerId,
+        date,
+        queueNumber,
+        barber.id,
+        new Date(estStartMs).toISOString(),
+        scheduledFor,
+        now.toISOString(),
+      ],
     );
     const bookingId = inserted.rows[0].id;
     await client.query('COMMIT');
@@ -776,7 +829,7 @@ export async function handle(input: {
     }
 
     if (action === 'book' && method === 'POST') {
-      return await createBooking({ name: body.name, phone: body.phone });
+      return await createBooking({ name: body.name, phone: body.phone, slot: body.slot });
     }
 
     if (action === 'lookup' && method === 'POST') {
