@@ -1,0 +1,39 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-charcoal-950 text-cream-100 font-sans antialiased;
+    background-image: radial-gradient(120% 60% at 50% 0%, rgba(193, 154, 91, 0.09), transparent 60%);
+    background-attachment: fixed;
+  }
+  ::selection {
+    @apply bg-brass-500/40 text-cream-50;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-charcoal-700/80 bg-charcoal-850/90 shadow-card;
+  }
+  .label {
+    @apply text-[10px] font-medium uppercase tracking-[0.22em] text-cream-500;
+  }
+  .btn-primary {
+    @apply inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-brass-500 px-6 py-4 text-sm font-semibold uppercase tracking-[0.18em] text-charcoal-950 transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-charcoal-600 px-4 py-2.5 text-xs font-medium uppercase tracking-[0.16em] text-cream-200 transition active:scale-[0.99] disabled:opacity-40;
+  }
+  .input {
+    @apply w-full rounded-xl border border-charcoal-600 bg-charcoal-900 px-4 py-3.5 text-base text-cream-50 placeholder:text-cream-500/60 outline-none transition focus:border-brass-500;
+  }
+  .pill {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.16em];
+  }
+}
