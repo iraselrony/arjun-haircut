@@ -90,18 +90,36 @@ const nums = simul.map((r: any) => r.body?.booking?.queue_number).filter(Boolean
 check('5 simultaneous bookings all succeed', simul.every((r: any) => r.status === 200), simul.map((r: any) => r.status));
 check('simultaneous queue numbers unique', new Set(nums).size === nums.length, nums);
 
-// 7. Start + complete service updates workload and frees barber
-const startTarget = b1.body.booking;
-const started = await call('POST', 'start', { booking_id: startTarget.id });
-check('start service ok', started.status === 200, started);
+// 7. Queue front auto-promotes to In Service; slot ETAs are sequential; completing promotes the next
 const q2 = await call('GET', 'queue');
 const inService = q2.body.bookings.filter((x: any) => x.status === 'in_service');
-check('one customer in service', inService.length === 1, inService);
-const started2 = await call('POST', 'start', { booking_id: b2.body.booking.id });
-check('start blocked when barber busy (same barber)', started2.status === 200 || started2.status === 409, started2);
-const completed = await call('POST', 'complete', { booking_id: startTarget.id });
+const activeNums = q2.body.bookings
+  .filter((x: any) => x.status === 'waiting' || x.status === 'in_service')
+  .map((x: any) => x.queue_number);
+check(
+  'front of queue auto in service',
+  inService.length === 1 && inService[0].queue_number === Math.min(...activeNums),
+  inService,
+);
+const waitingSorted = q2.body.bookings
+  .filter((x: any) => x.status === 'waiting')
+  .sort((a: any, b: any) => a.queue_number - b.queue_number);
+const estTimes = waitingSorted.map((x: any) => new Date(x.estimated_start_time).getTime());
+check(
+  'waiting customers get sequential slot ETAs',
+  estTimes.length > 0 && estTimes.every((t: number, i: number) => i === 0 || t > estTimes[i - 1]),
+  estTimes,
+);
+const front = inService[0];
+const completed = await call('POST', 'complete', { booking_id: front.id });
 check('complete ok', completed.status === 200, completed);
 const q3 = await call('GET', 'queue');
+const nextInService = q3.body.bookings.filter((x: any) => x.status === 'in_service');
+check(
+  'next waiting auto-promoted after complete',
+  nextInService.length === 1 && nextInService[0].queue_number > front.queue_number,
+  nextInService,
+);
 check('completed counted in stats', q3.body.stats.completed >= 1, q3.body.stats);
 
 // 8. Skip + restore

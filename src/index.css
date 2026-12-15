@@ -27,6 +27,23 @@
   .lang-bn .font-display {
     font-family: 'Noto Serif Bengali', Georgia, serif;
   }
+  /* Bangla glyphs need breathing room — never clip numerals or matras */
+  .lang-bn .num {
+    line-height: 1.3 !important;
+    padding-block: 0.04em;
+    overflow: visible;
+  }
+  .lang-bn .font-display {
+    line-height: 1.35 !important;
+  }
+  .lang-bn .label {
+    font-size: 11px;
+    line-height: 1.45;
+  }
+  .lang-bn .pill {
+    font-size: 11px;
+    line-height: 1.35;
+  }
   .lang-en {
     font-family: Inter, system-ui, sans-serif;
   }

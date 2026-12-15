@@ -407,7 +407,7 @@ function BookingCard({
           <p className="num text-3xl font-semibold leading-none text-cream-50">{qLabel}</p>
         </div>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-medium text-cream-50">{b.display_name}</p>
+          <p className="break-words font-medium leading-snug text-cream-50">{b.display_name}</p>
           <p className="mt-0.5 text-xs text-cream-400">
             {b.barber_name}
             {b.status === 'waiting' && b.estimated_start_time ? ` · ${t('est')} ${fmtTime(b.estimated_start_time, lang)}` : ''}

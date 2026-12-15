@@ -113,7 +113,7 @@ export default function PublicHome({ data, online, onRefresh }: Props) {
                     </p>
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium text-cream-50">{b.display_name}</p>
+                    <p className="break-words font-medium leading-snug text-cream-50">{b.display_name}</p>
                     <p className="mt-0.5 text-xs text-cream-400">
                       {b.barber_name} · {t('started')} {fmtTime(b.estimated_start_time, lang)}
                     </p>
@@ -239,7 +239,7 @@ function QueueCard({
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <p className="truncate font-medium text-cream-50">{b.display_name}</p>
+            <p className="break-words font-medium leading-snug text-cream-50">{b.display_name}</p>
             {b.status === 'completed' && (
               <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-emerald-400" fill="none" stroke="currentColor" strokeWidth="3">
                 <path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />

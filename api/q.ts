@@ -128,23 +128,34 @@ function computeState(
   const est: Record<string, { startMs: number; waitMinutes: number }> = {};
   const workloads: Record<string, number> = {};
 
+  // Barber workload — used only to balance new bookings across barbers.
   for (const barber of barbers) {
-    const list = (byBarber[barber.id] || []).slice().sort((a, b) => {
-      const ai = a.status === 'in_service' ? 0 : 1;
-      const bi = b.status === 'in_service' ? 0 : 1;
-      return ai - bi || a.queue_number - b.queue_number;
-    });
-    let cursor = nowMs;
+    const list = byBarber[barber.id] || [];
+    let minutes = 0;
     for (const b of list) {
       if (b.status === 'in_service') {
         const started = b.service_started_at ? new Date(b.service_started_at).getTime() : nowMs;
-        cursor = Math.max(cursor, started + durationMinutes * 60_000);
+        minutes += Math.max(0, started + durationMinutes * 60_000 - nowMs) / 60_000;
       } else {
-        est[b.id] = { startMs: cursor, waitMinutes: Math.max(0, Math.round((cursor - nowMs) / 60_000)) };
-        cursor += durationMinutes * 60_000;
+        minutes += durationMinutes;
       }
     }
-    workloads[barber.id] = Math.max(0, Math.round((cursor - nowMs) / 60_000));
+    workloads[barber.id] = Math.round(minutes);
+  }
+
+  // Public ETA — one shared queue, one slot per customer in queue order.
+  // The first slot is the current service's start time (or now), every
+  // following waiting customer gets the next slot (+ haircut duration).
+  let cursor = nowMs;
+  for (const b of activeSorted) {
+    if (b.status === 'in_service') {
+      const started = b.service_started_at ? new Date(b.service_started_at).getTime() : nowMs;
+      cursor = Math.max(cursor, started) + durationMinutes * 60_000;
+    } else {
+      const startMs = Math.max(cursor, nowMs);
+      est[b.id] = { startMs, waitMinutes: Math.max(0, Math.round((startMs - nowMs) / 60_000)) };
+      cursor = startMs + durationMinutes * 60_000;
+    }
   }
 
   const counts: Record<string, { waiting: number; in_service: number }> = {};
@@ -205,6 +216,29 @@ async function getBookings(db: Queryable, date: string): Promise<BookingRow[]> {
   return res.rows as BookingRow[];
 }
 
+/**
+ * The front of the queue is always "in service": if nobody is currently being
+ * served, the lowest waiting queue number is promoted automatically.
+ */
+async function autoPromote(db: Queryable, date: string): Promise<void> {
+  const active = await db.query(
+    `select id from salon_bookings where booking_date = $1 and status = 'in_service' limit 1`,
+    [date],
+  );
+  if (active.rows.length) return;
+  const next = await db.query(
+    `select id from salon_bookings where booking_date = $1 and status = 'waiting' order by queue_number asc limit 1`,
+    [date],
+  );
+  if (!next.rows[0]) return;
+  await db.query(
+    `update salon_bookings
+        set status = 'in_service', service_started_at = coalesce(service_started_at, now())
+      where id = $1 and status = 'waiting'`,
+    [next.rows[0].id],
+  );
+}
+
 function publicBooking(
   b: BookingRow,
   est: ReturnType<typeof computeState>['est'],
@@ -257,6 +291,7 @@ async function loadQueue(db: Queryable) {
   const nowMs = now.getTime();
   const { date, minutes } = dhakaNow(now);
   const settings = await getSettings(db);
+  await autoPromote(db, date);
   const [barbers, bookings] = await Promise.all([getBarbers(db), getBookings(db, date)]);
   const duration = settings.default_service_duration;
   const computed = computeState(bookings, barbers, duration, nowMs);
